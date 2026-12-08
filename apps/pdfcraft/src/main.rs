@@ -492,6 +492,13 @@ fn set_taskbar_icon(window: &winit::window::Window) {
     }
 }
 
+/// Construct the native desktop app with the platform's signing identities enabled.
+fn native_app(ctx: &egui::Context, intake: craft::platform::open::FileIntake) -> PdfCraftApp {
+    let mut app = PdfCraftApp::with_intake(ctx, intake);
+    app.os_key_store_ids = cfg!(any(target_os = "linux", target_os = "macos", target_os = "windows"));
+    app
+}
+
 /// Build the [`eframe::AppCreator`] closure that initializes [`PdfCraftApp`] once the window and renderer are ready.
 fn app_creator<'a>(
     launch: Launch,
@@ -514,7 +521,7 @@ fn app_creator<'a>(
         // Finder, Open With and the Dock deliver files as Apple events, not arguments.
         #[cfg(target_os = "macos")]
         apple_events.connect(intake.sender(), &cc.egui_ctx);
-        let mut app = PdfCraftApp::with_intake(&cc.egui_ctx, intake);
+        let mut app = native_app(&cc.egui_ctx, intake);
         // First start (or settings from before Units existed): the region's unit.
         app.units = pdfcraft_ui_egui::units::Unit::system();
         // The system's reopen-windows choice (macOS) starts the preference; a saved choice replaces it.
@@ -529,7 +536,6 @@ fn app_creator<'a>(
         app.set_startup_update_check(true);
         app.printer_source = Some(pdfcraft_ui_egui::system_printers());
         app.two_sided_source = Some(pdfcraft_ui_egui::system_two_sided());
-        app.os_key_store_ids = cfg!(any(target_os = "macos", target_os = "windows"));
         // The native menu bar. Its Quit (⌘Q) closes the window rather than ending the process as
         // winit's does (#1136), so the close path asks about unsaved changes, as for the close
         // button.
