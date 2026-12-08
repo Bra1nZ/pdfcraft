@@ -521,3 +521,28 @@ fn start_up_and_the_panic_hook_never_use_eprintln() {
         offenders.join("\n")
     );
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn desktop_signing_discovers_configured_token_identities() {
+    use pdfcraft_ui_egui::SignStep;
+
+    let ctx = egui::Context::default();
+    install_runtime(&ctx);
+    let intake = craft::platform::open::FileIntake::new(craft::host::Wake::new(|| {})).0;
+    let mut app = super::native_app(&ctx, intake);
+    assert!(app.os_key_store_ids, "native Linux startup must enable token discovery");
+
+    let identities = pdfcraft_engine::sign::pkcs11::list().unwrap_or_else(|error| {
+        assert!(error.is_missing_module(), "token discovery failed: {error}");
+        Vec::new()
+    });
+    let expected = if identities.is_empty() { SignStep::Configure } else { SignStep::Choose };
+
+    app.start_signing(&ctx, 0, None, None, None);
+    assert_eq!(app.sign_draft.as_ref().unwrap().step, expected);
+    for id in identities {
+        let reference = pdfcraft_engine::sign::pkcs11::reference(&id.certificate);
+        assert!(app.digital_ids.iter().any(|entry| entry.path == reference));
+    }
+}
